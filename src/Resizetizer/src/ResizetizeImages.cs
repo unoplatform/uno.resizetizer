@@ -226,7 +226,7 @@ namespace Uno.Resizetizer
 			{
 				LogDebugMessage($"Windows Icon Generator");
 
-				var windowsIconGen = new WindowsIconGenerator(img, IntermediateOutputPath, this);
+				var windowsIconGen = new WindowsIconGenerator(img, IntermediateOutputPath, this, destination => IsAppIconUpToDate(img, destination));
 
 				var icon = windowsIconGen.Generate();
 				GeneratedIconPath = new TaskItem(icon.Filename);
@@ -237,7 +237,7 @@ namespace Uno.Resizetizer
 			{
 				LogDebugMessage($"Wasm Icon Generator");
 
-				var wasmIconGen = new WasmIconGenerator(img, IntermediateOutputIconPath, this, PWAManifestPath, appIconDpis);
+				var wasmIconGen = new WasmIconGenerator(img, IntermediateOutputIconPath, this, PWAManifestPath, appIconDpis, destination => IsAppIconUpToDate(img, destination));
 
 				var icon = wasmIconGen.Generate();
 				var manifestPath = wasmIconGen.ProcessThePwaManifest();

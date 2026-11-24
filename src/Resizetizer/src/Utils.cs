@@ -117,7 +117,7 @@ namespace Uno.Resizetizer
 			return null;
 		}
 
-		public static ResizedImageInfo GenerateIcoFile(string intermediateOutputPath, ILogger logger, ResizeImageInfo info, string iconName = null)
+		public static ResizedImageInfo GenerateIcoFile(string intermediateOutputPath, ILogger logger, ResizeImageInfo info, string iconName = null, Func<string, bool> isUpToDate = null)
 		{
 			string destinationFolder = intermediateOutputPath;
 			
@@ -125,19 +125,20 @@ namespace Uno.Resizetizer
 			string destination = Path.Combine(destinationFolder, $"{fileName}.ico");
 			Directory.CreateDirectory(destinationFolder);
 
-			var (sourceExists, sourceModified) = FileExists(info.Filename);
-			var (destinationExists, destinationModified) = FileExists(destination);
-
 			logger.Log($"Generating ICO: {destination}");
 
-			var tools = new SkiaSharpAppIconTools(info, logger);
 			var dpi = new DpiPath(fileName, 1.0m, size: new SKSize(64, 64));
 
-			if (destinationModified > sourceModified)
+			bool upToDate = isUpToDate is not null
+				? isUpToDate(destination)
+				: IsIcoSourceUpToDate(info, destination);
+			if (upToDate)
 			{
-				logger.Log($"Skipping `{info.Filename}` => `{destination}` file is up to date.");
+				logger.Log($"Skipping `{info.Filename ?? info.ForegroundFilename}` => `{destination}` file is up to date.");
 				return new ResizedImageInfo { Dpi = dpi, Filename = destination };
 			}
+
+			var tools = new SkiaSharpAppIconTools(info, logger);
 
 			MemoryStream memoryStream = new MemoryStream();
 			tools.Resize(dpi, destination, () => memoryStream);
@@ -178,6 +179,33 @@ namespace Uno.Resizetizer
 			// Getting everything after '#ff'
 			result = result.Substring(3);
 			return "#" + result;
+		}
+
+		static bool IsIcoSourceUpToDate(ResizeImageInfo info, string destination)
+		{
+			var (destinationExists, destinationModified) = FileExists(destination);
+			if (!destinationExists)
+			{
+				return false;
+			}
+
+			var hasSource = false;
+			foreach (var source in new[] { info.Filename, info.ForegroundFilename })
+			{
+				if (string.IsNullOrEmpty(source))
+				{
+					continue;
+				}
+
+				hasSource = true;
+				var (sourceExists, sourceModified) = FileExists(source);
+				if (!sourceExists || sourceModified > destinationModified)
+				{
+					return false;
+				}
+			}
+
+			return hasSource;
 		}
 
 		public static (bool Exists, DateTime Modified) FileExists(string path)
