@@ -30,6 +30,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Resizetizer.csproj" />
+		<ProjectReference Include="..\..\Resizetizer.Generators\Resizetizer.Generators.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
