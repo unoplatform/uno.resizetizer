@@ -63,7 +63,7 @@ namespace Uno.Resizetizer.Tests
 
 			Assert.True(GetNewTask(splash).Execute(), LogErrorEvents.FirstOrDefault()?.Message);
 
-			AssertFile(_storyboard, "appiconfg.png", "1", "1", "1", "1");
+			AssertFile(_storyboard, "1", "1", "1", "1");
 		}
 
 		[Fact]
@@ -73,7 +73,7 @@ namespace Uno.Resizetizer.Tests
 
 			Assert.True(GetNewTask(splash).Execute(), LogErrorEvents.FirstOrDefault()?.Message);
 
-			AssertFile(_storyboard, "appiconfg.png", "1", "1", "1", "1");
+			AssertFile(_storyboard, "1", "1", "1", "1");
 		}
 
 		[Theory]
@@ -112,10 +112,10 @@ namespace Uno.Resizetizer.Tests
 			Assert.Equal(documentType, document.Attribute("type")?.Value);
 
 			var imageView = document.Descendants("imageView").Single();
-			Assert.Equal("appiconfg.png", imageView.Attribute("image")?.Value);
+			Assert.Equal(GenerateSplashStoryboard_v0.LaunchImage, imageView.Attribute("image")?.Value);
 
 			var resource = document.Descendants("resources").Single().Elements("image").Single();
-			Assert.Equal("appiconfg.png", resource.Attribute("name")?.Value);
+			Assert.Equal(GenerateSplashStoryboard_v0.LaunchImage, resource.Attribute("name")?.Value);
 
 			var background = document.Descendants("color").Single(c => c.Attribute("key")?.Value == "backgroundColor");
 			Assert.Equal("1", background.Attribute("red")?.Value);

@@ -1,7 +1,7 @@
 <Project>
 
 	<!--
-	Asserts that an iOS head bundles @2x/@3x launch screen images regardless of the renderer.
+	Asserts that iOS and tvOS heads bundle @2x/@3x launch screen images regardless of the renderer.
 	UIKit's launch storyboard only resolves @2x/@3x names, and Uno only retargets scale-200/scale-300
 	assets to those for the native renderer. Without them a Skia head's launch screen upscales the 1x image.
 
@@ -15,9 +15,10 @@
 				<Tpi>ios</Tpi>
 				<Expected>uno_splash_launch@2x.png;uno_splash_launch@3x.png</Expected>
 			</Case>
-			<Case Include="maccatalyst">
-				<Tfm>net9.0-maccatalyst</Tfm>
-				<Tpi>maccatalyst</Tpi>
+			<Case Include="tvos">
+				<Tfm>net9.0-tvos</Tfm>
+				<Tpi>tvos</Tpi>
+				<Expected>uno_splash_launch@2x.png;uno_splash_launch@3x.png</Expected>
 			</Case>
 		</ItemGroup>
 
