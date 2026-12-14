@@ -69,7 +69,7 @@ namespace Uno.Resizetizer
 
 		public double ForegroundScale { get; set; } = 1.0;
 
-		private static bool IsVectorFilename(string? filename)
+		internal static bool IsVectorFilename(string? filename)
 			=> Path.GetExtension(filename)?.Equals(".svg", StringComparison.OrdinalIgnoreCase) ?? false;
 
 		public static ResizeImageInfo Parse(ITaskItem image)

@@ -3,6 +3,7 @@ using Microsoft.Build.Utilities;
 using SkiaSharp;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -24,6 +25,12 @@ public class GenerateWasmSplashAssets_v0 : Task
 
 	[Output]
 	public ITaskItem UserAppManifest { get; set; }
+
+	/// <summary>
+	/// The splash screen SVGs the loader shows as they are, to deploy at the root of the app, as their Link says.
+	/// </summary>
+	[Output]
+	public ITaskItem[] VectorImages { get; set; } = Array.Empty<ITaskItem>();
 
 
 	public override bool Execute()
@@ -64,16 +71,67 @@ public class GenerateWasmSplashAssets_v0 : Task
 		var dir = Path.GetDirectoryName(OutputFile);
 		Directory.CreateDirectory(dir);
 
+		string? vectorImage = null;
+		string? darkVectorImage = null;
+		if (UsesVectorImages(splash))
+		{
+			var scale = SplashScale(splash, info.ForegroundScale);
+			vectorImage = WriteVectorImage(info.Filename, info.OutputName, info, scale);
+			darkVectorImage = info.DarkFile is { } darkFile
+				? WriteVectorImage(darkFile, info.DarkFileOutputName!, info, scale)
+				: null;
+
+			VectorImages = new[] { vectorImage, darkVectorImage }
+				.Where(name => name is not null)
+				.Select(name => (ITaskItem)new TaskItem(Path.Combine(IntermediateOutputPath, name), new Dictionary<string, string> { ["Link"] = name! }))
+				.ToArray();
+		}
+
 		FileHelper.WriteFileIfChanged(
 			OutputFile,
 			Log,
-			writer => ProcessAppManifestFile(UserAppManifest.ToString(), info, writer));
+			writer => ProcessAppManifestFile(UserAppManifest.ToString(), info, vectorImage, darkVectorImage, writer));
 
 		return true;
 	}
 
+	// On unless WasmVectorImage="false"
+	static bool UsesVectorImages(ITaskItem splash) =>
+		!bool.TryParse(splash.GetMetadata("WasmVectorImage"), out var enabled) || enabled;
 
-	void ProcessAppManifestFile(in string appManifestPath, ResizeImageInfo info, StreamWriter writer)
+	// The scale the PNG pipeline applies to a splash screen on WebAssembly, see ResizeImageInfo.Parse
+	static double SplashScale(ITaskItem splash, double foregroundScale)
+	{
+		foreach (var name in new[] { "WasmScale", "Scale" })
+		{
+			if (double.TryParse(splash.GetMetadata(name), NumberStyles.Number, CultureInfo.InvariantCulture, out var scale))
+			{
+				return scale;
+			}
+		}
+
+		return foregroundScale;
+	}
+
+	string? WriteVectorImage(string? source, string outputName, ResizeImageInfo info, double scale)
+	{
+		if (!ResizeImageInfo.IsVectorFilename(source))
+		{
+			return null;
+		}
+
+		var name = outputName + ".svg";
+		var reason = SplashSvgWriter.Write(source!, info.BaseSize, scale, info.TintColor, Path.Combine(IntermediateOutputPath, name));
+		if (reason is not null)
+		{
+			Log.LogMessage(MessageImportance.High, $"The splash screen '{source}' is shown from its PNG on WebAssembly: {reason}.");
+			return null;
+		}
+
+		return name;
+	}
+
+	void ProcessAppManifestFile(in string appManifestPath, ResizeImageInfo info, string? vectorImage, string? darkVectorImage, StreamWriter writer)
 	{
 		using var reader = new StreamReader(File.OpenRead(appManifestPath));
 		var fileToProcess = reader.ReadToEnd();
@@ -113,6 +171,17 @@ public class GenerateWasmSplashAssets_v0 : Task
 		if (info.DarkFileOutputName is { } darkName)
 		{
 			dic["splashScreenImageDark"] = $"\"{darkName}.scale-200.png\"";
+		}
+
+		// splashScreenImage stays the PNG: the Toolkit's ExtendedSplashScreen and older bootstrappers read it
+		if (vectorImage is not null)
+		{
+			dic["splashScreenVectorImage"] = $"\"{vectorImage}\"";
+		}
+
+		if (darkVectorImage is not null)
+		{
+			dic["splashScreenVectorImageDark"] = $"\"{darkVectorImage}\"";
 		}
 
 		WriteToFile(dic, writer);
