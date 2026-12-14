@@ -59,7 +59,7 @@
 	-->
 	<Target Name="_UnoAddSplashLaunchImages"
 			AfterTargets="UnoResizetizeImages"
-			Condition="'$(_UnoResizetizerIsiOSApp)' == 'True' And '$(TargetPlatformIdentifier)' != 'maccatalyst' And '@(UnoSplashScreen)' != '' And '$(DesignTimeBuild)' != 'true'">
+			Condition="'$(_UnoResizetizerIsiOSApp)' == 'True' And '@(UnoSplashScreen)' != '' And '$(DesignTimeBuild)' != 'true'">
 		<ItemGroup>
 			<_UnoSplashLaunchImage Include="@(UnoSplashScreen->'$(_UnoIntermediateImages)%(Filename).scale-200.png')" Destination="$(_UnoIntermediateSplashScreen)uno_splash_launch@2x.png" />
 			<_UnoSplashLaunchImage Include="@(UnoSplashScreen->'$(_UnoIntermediateImages)%(Filename).scale-300.png')" Destination="$(_UnoIntermediateSplashScreen)uno_splash_launch@3x.png" />
