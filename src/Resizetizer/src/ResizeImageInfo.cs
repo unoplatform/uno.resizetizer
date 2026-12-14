@@ -241,10 +241,10 @@ namespace Uno.Resizetizer
 
 					ApplyPlatformForegroundScale(image, info);
 
-					info.WinAppSdkAppIconScale = ParseScale(image, nameof(WinAppSdkAppIconScale), info.WinAppSdkAppIconScale);
-					info.WinAppSdkSmallTileScale = ParseScale(image, nameof(WinAppSdkSmallTileScale), info.WinAppSdkSmallTileScale);
-					info.WinAppSdkTileScale = ParseScale(image, nameof(WinAppSdkTileScale), info.WinAppSdkTileScale);
-					info.WinAppSdkStoreLogoScale = ParseScale(image, nameof(WinAppSdkStoreLogoScale), info.WinAppSdkStoreLogoScale);
+					info.WinAppSdkAppIconScale = ParsePaddingScale(image, nameof(WinAppSdkAppIconScale), info.WinAppSdkAppIconScale);
+					info.WinAppSdkSmallTileScale = ParsePaddingScale(image, nameof(WinAppSdkSmallTileScale), info.WinAppSdkSmallTileScale);
+					info.WinAppSdkTileScale = ParsePaddingScale(image, nameof(WinAppSdkTileScale), info.WinAppSdkTileScale);
+					info.WinAppSdkStoreLogoScale = ParsePaddingScale(image, nameof(WinAppSdkStoreLogoScale), info.WinAppSdkStoreLogoScale);
 				}
 
 
@@ -257,15 +257,29 @@ namespace Uno.Resizetizer
 			return r;
 		}
 
-		static double ParseScale(ITaskItem image, string property, double defaultValue) =>
-			double.TryParse(image.GetMetadata(property), NumberStyles.Number, CultureInfo.InvariantCulture, out var result)
-				? result
-				: defaultValue;
+		static bool TryParseScale(ITaskItem image, string property, out double value) =>
+			double.TryParse(image.GetMetadata(property), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+		// A typo would silently fall back to the default, and 0, negative or non-finite values would blank or flip the art
+		static double ParsePaddingScale(ITaskItem image, string property, double defaultValue)
+		{
+			var text = image.GetMetadata(property);
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				return defaultValue;
+			}
+
+			if (!TryParseScale(image, property, out var value) || double.IsNaN(value) || double.IsInfinity(value) || value <= 0)
+			{
+				throw new InvalidDataException($"Unable to parse {property} value '{text}' for '{image.ItemSpec}': it must be a number greater than 0, such as 0.5.");
+			}
+
+			return value;
+		}
 
 		static void SetPlatformForegroundScale(ITaskItem image, string property, ResizeImageInfo info)
 		{
-			if (double.TryParse(image.GetMetadata(property), NumberStyles.Number,
-					CultureInfo.InvariantCulture, out var result))
+			if (TryParseScale(image, property, out var result))
 			{
 				info.ForegroundScale = result;
 			}
