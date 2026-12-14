@@ -51,6 +51,12 @@
 			<_UnoSplashAssets Include="$(_UnoIntermediateSplashScreen)**\*"/>
 			<ContentWithTargetPath Include="@(_UnoSplashAssets)">
 				<TargetPath>%(_UnoSplashAssets.Filename)%(_UnoSplashAssets.Extension)</TargetPath>
+				<!--
+				The MSIX packaging targets take every ContentWithTargetPath item, but a publish folder only gets the
+				ones that ask for it. Without this the folder has no splash image, and a package made from it
+				(winapp package, makeappx) names a splash_screen.png it does not hold, which the Store rejects.
+				-->
+				<CopyToPublishDirectory Condition="'$(_UnoResizetizerIsWindowsAppSdk)' == 'True'">PreserveNewest</CopyToPublishDirectory>
 			</ContentWithTargetPath>
 			<FileWrites Include="@(_UnoSplashAssets)"/>
 		</ItemGroup>
