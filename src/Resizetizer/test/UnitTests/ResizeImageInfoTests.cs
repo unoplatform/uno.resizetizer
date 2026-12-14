@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using Microsoft.Build.Utilities;
 using Xunit;
@@ -102,6 +103,40 @@ namespace Uno.Resizetizer.Tests
 				{
 					Thread.CurrentThread.CurrentCulture = culture;
 				}
+			}
+
+			[Theory]
+			[InlineData("0,5")]
+			[InlineData("half")]
+			[InlineData("0")]
+			[InlineData("-0.5")]
+			[InlineData("NaN")]
+			[InlineData("Infinity")]
+			public void InvalidScaleIsAnError(string value)
+			{
+				var exception = Assert.Throws<InvalidDataException>(() => ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+					["WinAppSdkTileScale"] = value,
+				})));
+
+				Assert.Contains("WinAppSdkTileScale", exception.Message);
+				Assert.Contains(value, exception.Message);
+			}
+
+			[Theory]
+			[InlineData("5e-1", 0.5)]
+			[InlineData(" 0.5 ", 0.5)]
+			[InlineData("", 0.33)]
+			public void ScaleAcceptsAnyInvariantNumber(string value, double expected)
+			{
+				var info = ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+					["WinAppSdkTileScale"] = value,
+				}));
+
+				Assert.Equal(expected, info.WinAppSdkTileScale);
 			}
 		}
 	}
