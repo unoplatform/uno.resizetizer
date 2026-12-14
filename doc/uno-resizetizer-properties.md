@@ -33,10 +33,10 @@ Properties that can be used across all items
 | `ForegroundScale`        | Used to rescale the Foreground image, in order to fit on the app icon, it's a percentage value so `0.33` will be translated as 33%.   |
 | `AndroidForegroundScale` | The same as ForegroundScale, but the value will be applied just for Android.                                                          |
 | `WasmForegroundScale`    | The same as ForegroundScale, but the value will be applied just for Wasm                                                              |
-| `WindowsForegroundScale` | The same as ForegroundScale, but the value will be applied just for Windows                                                           |
+| `WinAppSdkForegroundScale` | The same as ForegroundScale, but the value will be applied just for the Windows App SDK head. Replaces `WindowsForegroundScale`, which still works; the new name wins when both are set. |
 | `IOSForegroundScale`     | The same as ForegroundScale, but the value will be applied just for iOS                                                               |
 | `TvOSForegroundScale`    | The same as ForegroundScale, but the value will be applied just for tvOS                                                              |
-| `SkiaForegroundScale`    | The same as ForegroundScale, but the value will be applied just for Skia targets                                                      |
+| `DesktopForegroundScale`   | The same as ForegroundScale, but the value will be applied just for the Desktop (Skia) head on Windows, macOS and Linux. Replaces `SkiaForegroundScale`, which still works; the new name wins when both are set. |
 | `WinAppSdkAppIconScale`  | Size of the foreground on the plated Windows App SDK app icon (`Logo.scale-*`, `Logo.targetsize-*`), as a share of the image. Default `0.75`. |
 | `WinAppSdkSmallTileScale` | Size of the foreground on the Windows App SDK small tile (`SmallTile.scale-*`). Default `0.5`.                                         |
 | `WinAppSdkTileScale`     | Size of the foreground on the Windows App SDK medium, wide and large tiles. Default `0.33`.                                            |
@@ -50,7 +50,7 @@ Properties that can be used across all items
 > [!IMPORTANT]
 > This changes the default output: since this version, the plated app icon and the Start tiles of every Windows App SDK app have padding around the logo. To keep the previous output, see the end of this section.
 
-On Windows App SDK, each generated image pads the foreground the way Visual Studio's asset generator does ("Apply recommended padding"). The foreground is fitted to the shorter side of the image, then multiplied by the asset's scale below and by `ForegroundScale` (or `WindowsForegroundScale`). Like Visual Studio, the margins are rounded to whole pixels, so the logo's edges stay sharp. With the default scales and a source without its own margin, the logo has the same size, in pixels, as in Visual Studio's generated assets. `WindowsForegroundScale` keeps its meaning: one factor for every Windows image. The `WinAppSdk*` metadata only apply to the packaged Windows App SDK images, not to Skia desktop on Windows. A scale must be a number greater than 0 (such as `0.5`, always with a `.`); any other value is a build error.
+On Windows App SDK, each generated image pads the foreground the way Visual Studio's asset generator does ("Apply recommended padding"). The foreground is fitted to the shorter side of the image, then multiplied by the asset's scale below and by `ForegroundScale` (or `WinAppSdkForegroundScale`). Like Visual Studio, the margins are rounded to whole pixels, so the logo's edges stay sharp. With the default scales and a source without its own margin, the logo has the same size, in pixels, as in Visual Studio's generated assets. `WinAppSdkForegroundScale` keeps its meaning: one factor for every Windows App SDK image. The `WinAppSdk*` metadata only apply to the packaged Windows App SDK images, not to Skia desktop on Windows. A scale must be a number greater than 0 (such as `0.5`, always with a `.`); any other value is a build error.
 
 A `Color` background fills the whole image. A background file (the `Include` file) is fitted to the image's shorter side like the foreground, so on the wide tile it's a centered square with transparent sides, as in earlier versions.
 
@@ -87,9 +87,9 @@ To go back to the output of earlier versions, where the foreground fills every i
 | `AndroidScale` | Used to scale the image that will be used as SplashScreen on Android platform.                                              |
 | `IOSScale`     | Used to scale the image that will be used as SplashScreen on iOS platform.                                                  |
 | `TvOSScale`    | Used to scale the image that will be used as SplashScreen on tvOS platform.                                                 |
-| `WindowsScale` | Used to scale the image that will be used as SplashScreen on Windows platform.                                              |
+| `WinAppSdkScale` | Used to scale the image that will be used as SplashScreen on the Windows App SDK head. Replaces `WindowsScale`, which still works; the new name wins when both are set. |
 | `WasmScale`    | Used to scale the image that will be used as SplashScreen on Wasm.                                                          |
-| `SkiaScale`    | Used to scale the image that will be used as SplashScreen on Skia targets (GTK and WPF).                                    |
+| `DesktopScale` | Used to scale the image that will be used as SplashScreen on the Desktop (Skia) head on Windows, macOS and Linux. Replaces `SkiaScale`, which still works; the new name wins when both are set. |
 | `BackgroundColor` | Background color of the splash screen, used for all themes unless `DarkBackgroundColor` overrides it. Replaces `Color`, which is no longer supported on `UnoSplashScreen` (see the usage guide). |
 | `DarkBackgroundColor` | Background color of the splash screen in dark theme. Currently used on WebAssembly only. See the dark theme section in the usage guide. |
 | `DarkFile`     | Path of the image used as splash screen logo in dark theme (the `Include` file is the default one). Processed like the main image. Currently used on WebAssembly only. |
