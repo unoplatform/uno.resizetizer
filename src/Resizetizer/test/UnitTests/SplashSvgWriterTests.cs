@@ -293,7 +293,7 @@ namespace Uno.Resizetizer.Tests
 				}
 			}
 
-			var ratio = different / (double)(expected.Width * expected.Height);
+			var ratio = different / ((double)expected.Width * expected.Height);
 			Assert.True(ratio < 0.03, $"{ratio:P2} of the pixels differ");
 		}
 
