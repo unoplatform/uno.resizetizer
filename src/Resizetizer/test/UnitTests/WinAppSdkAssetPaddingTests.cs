@@ -45,6 +45,37 @@ namespace Uno.Resizetizer.Tests
 			AssertArtRatio(Render(info, GetDpi(asset)), expected);
 		}
 
+		// The art box Visual Studio 18's asset generator draws a square source in, with "Apply recommended padding"
+		// (UwpManifestImageSetTargetTreeFactory's fractions, applied by ImageSet's SizeConstraint, which rounds
+		// each margin to whole pixels). Measured by running that code on a solid square.
+		[Theory]
+		[InlineData("Logo.scale-100", 32)]
+		[InlineData("Logo.scale-200", 66)]
+		[InlineData("Logo.scale-400", 132)]
+		[InlineData("Logo.targetsize-16", 12)]
+		[InlineData("Logo.targetsize-48", 36)]
+		[InlineData("Logo.targetsize-256", 192)]
+		[InlineData("Logo.altform-unplated_targetsize-48", 48)]
+		[InlineData("Logo.altform-lightunplated_targetsize-256", 256)]
+		[InlineData("StoreLogo.scale-100", 50)]
+		[InlineData("StoreLogo.scale-400", 200)]
+		[InlineData("SmallTile.scale-100", 35)]
+		[InlineData("SmallTile.scale-200", 70)]
+		[InlineData("SmallTile.scale-400", 142)]
+		[InlineData("MediumTile.scale-100", 50)]
+		[InlineData("MediumTile.scale-400", 198)]
+		[InlineData("WideTile.scale-100", 50)]
+		[InlineData("WideTile.scale-200", 100)]
+		[InlineData("WideTile.scale-400", 198)]
+		[InlineData("LargeTile.scale-100", 102)]
+		[InlineData("LargeTile.scale-400", 410)]
+		public void MatchesVisualStudioOutput(string asset, int visualStudioArtSize)
+		{
+			var size = ArtSize(Render(CreateInfo(), GetDpi(asset)));
+
+			Assert.Equal(new SKSizeI(visualStudioArtSize, visualStudioArtSize), size);
+		}
+
 		[Theory]
 		[InlineData("Logo.scale-200", 0.75 * 0.8)]
 		[InlineData("Logo.targetsize-256", 0.75 * 0.8)]
@@ -165,11 +196,27 @@ namespace Uno.Resizetizer.Tests
 			Assert.Equal(0.9, info.GetForegroundScale(new DpiPath("icon", 1.0m, size: new SKSize(64, 64))));
 		}
 
-		[Fact]
-		public void OnlyWinAppSdkImagesArePadded()
+		[Theory]
+		[InlineData("wpf")]
+		[InlineData("netstandard")]
+		[InlineData(null)]
+		public void OnlyWinAppSdkImagesArePadded(string? platform)
 		{
-			Assert.Contains(DpiPath.GetAppIconDpis("uwp", "icon"), d => d.WinAppSdkAssetType == WinAppSdkAssetType.Tile);
-			Assert.All(DpiPath.GetAppIconDpis("wpf", "icon"), d => Assert.Equal(WinAppSdkAssetType.None, d.WinAppSdkAssetType));
+			var info = CreateInfo();
+			info.Platform = platform;
+
+			Assert.Equal(1.0, info.GetForegroundScale(GetDpi("MediumTile.scale-100")));
+			Assert.Equal(1.0, info.GetForegroundScale(GetDpi("Logo.scale-100")));
+			Assert.NotEqual(1.0, CreateInfo().GetForegroundScale(GetDpi("MediumTile.scale-100")));
+		}
+
+		[Fact]
+		public void DesktopIconIsNotPaddedEndToEnd()
+		{
+			var info = CreateInfo();
+			info.Platform = "wpf";
+
+			AssertArtRatio(Render(info, GetDpi("MediumTile.scale-100")), 1.0);
 		}
 
 		static DpiPath GetDpi(string asset) =>
@@ -184,6 +231,7 @@ namespace Uno.Resizetizer.Tests
 				Filename = background is null ? null : "images/" + background,
 				ForegroundFilename = "images/" + foreground,
 				IsAppIcon = true,
+				Platform = "uwp",
 			};
 
 		byte[] Render(ResizeImageInfo info, DpiPath dpi)
@@ -193,10 +241,15 @@ namespace Uno.Resizetizer.Tests
 			return File.ReadAllBytes(destination);
 		}
 
-		static void AssertArtRatio(byte[] png, double expected)
+		static SKSizeI ArtSize(byte[] png)
 		{
 			using var bitmap = SKBitmap.Decode(png);
+			var (minX, minY, maxX, maxY) = ArtBounds(bitmap);
+			return new SKSizeI(maxX - minX + 1, maxY - minY + 1);
+		}
 
+		static (int MinX, int MinY, int MaxX, int MaxY) ArtBounds(SKBitmap bitmap)
+		{
 			int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
 			for (var y = 0; y < bitmap.Height; y++)
 			{
@@ -213,6 +266,13 @@ namespace Uno.Resizetizer.Tests
 			}
 
 			Assert.True(maxX >= 0, "The image has no visible art");
+			return (minX, minY, maxX, maxY);
+		}
+
+		static void AssertArtRatio(byte[] png, double expected)
+		{
+			using var bitmap = SKBitmap.Decode(png);
+			var (minX, minY, maxX, maxY) = ArtBounds(bitmap);
 
 			var shortSide = Math.Min(bitmap.Width, bitmap.Height);
 			var artWidth = maxX - minX + 1;
