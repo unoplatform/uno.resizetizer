@@ -83,7 +83,19 @@ namespace Uno.Resizetizer
 		public double WinAppSdkStoreLogoScale { get; set; } = 1.0;
 
 		public double GetForegroundScale(DpiPath dpi) =>
-			ForegroundScale * dpi.WinAppSdkAssetType switch
+			ForegroundScale * GetWinAppSdkPadding(dpi);
+
+		// Skia desktop renders the same Windows image set for its .ico; only the Windows App SDK package is padded
+		bool IsWinAppSdk => string.Equals(Platform, "uwp", StringComparison.OrdinalIgnoreCase);
+
+		double GetWinAppSdkPadding(DpiPath dpi)
+		{
+			if (!IsWinAppSdk)
+			{
+				return 1.0;
+			}
+
+			var ratio = dpi.WinAppSdkAssetType switch
 			{
 				WinAppSdkAssetType.PlatedIcon => WinAppSdkAppIconScale,
 				WinAppSdkAssetType.StoreLogo => WinAppSdkStoreLogoScale,
@@ -91,6 +103,17 @@ namespace Uno.Resizetizer
 				WinAppSdkAssetType.Tile => WinAppSdkTileScale,
 				_ => 1.0,
 			};
+
+			if (ratio == 1.0 || dpi.Size is not { } size)
+			{
+				return ratio;
+			}
+
+			// Like Visual Studio, whole-pixel margins (rounded to even, as its Math.Round does), so the art's edges stay sharp
+			var shortSide = (int)(Math.Min(size.Width, size.Height) * (float)dpi.Scale);
+			var margin = Math.Round((shortSide - shortSide * ratio) / 2);
+			return (shortSide - 2 * margin) / shortSide;
+		}
 
 		private static bool IsVectorFilename(string? filename)
 			=> Path.GetExtension(filename)?.Equals(".svg", StringComparison.OrdinalIgnoreCase) ?? false;
