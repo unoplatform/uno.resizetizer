@@ -47,7 +47,12 @@ Properties that can be used across all items
 
 ### Windows App SDK padding
 
-On Windows App SDK, each generated image pads the foreground the way Visual Studio's asset generator does. The foreground is fitted to the shorter side of the image, then multiplied by the asset's scale below and by `ForegroundScale` (or `WindowsForegroundScale`). `WindowsForegroundScale` keeps its meaning: one factor for every Windows image. The `WinAppSdk*` metadata only apply to the packaged Windows App SDK images, not to Skia desktop on Windows. The background (`Include` file or `Color`) still fills the whole image.
+> [!IMPORTANT]
+> This changes the default output: since this version, the plated app icon and the Start tiles of every Windows App SDK app have padding around the logo. To keep the previous output, see the end of this section.
+
+On Windows App SDK, each generated image pads the foreground the way Visual Studio's asset generator does ("Apply recommended padding"). The foreground is fitted to the shorter side of the image, then multiplied by the asset's scale below and by `ForegroundScale` (or `WindowsForegroundScale`). Like Visual Studio, the margins are rounded to whole pixels, so the logo's edges stay sharp. With the default scales and a source without its own margin, the logo has the same size, in pixels, as in Visual Studio's generated assets. `WindowsForegroundScale` keeps its meaning: one factor for every Windows image. The `WinAppSdk*` metadata only apply to the packaged Windows App SDK images, not to Skia desktop on Windows. A scale must be a number greater than 0 (such as `0.5`, always with a `.`); any other value is a build error.
+
+A `Color` background fills the whole image. A background file (the `Include` file) is fitted to the image's shorter side like the foreground, so on the wide tile it's a centered square with transparent sides, as in earlier versions.
 
 | Images                                                                          | Metadata                  | Default |
 |---------------------------------------------------------------------------------|---------------------------|---------|
