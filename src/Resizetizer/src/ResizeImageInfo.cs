@@ -72,6 +72,49 @@ namespace Uno.Resizetizer
 
 		public double ForegroundScale { get; set; } = 1.0;
 
+		// Windows App SDK padding, as the art's share of the canvas's shorter side. The defaults match
+		// Visual Studio's asset generator and are multiplied by ForegroundScale.
+		public double WinAppSdkAppIconScale { get; set; } = 0.75;
+
+		public double WinAppSdkSmallTileScale { get; set; } = 0.5;
+
+		public double WinAppSdkTileScale { get; set; } = 0.33;
+
+		public double WinAppSdkStoreLogoScale { get; set; } = 1.0;
+
+		public double GetForegroundScale(DpiPath dpi) =>
+			ForegroundScale * GetWinAppSdkPadding(dpi);
+
+		// Skia desktop renders the same Windows image set for its .ico; only the Windows App SDK package is padded
+		bool IsWinAppSdk => string.Equals(Platform, "uwp", StringComparison.OrdinalIgnoreCase);
+
+		double GetWinAppSdkPadding(DpiPath dpi)
+		{
+			if (!IsWinAppSdk)
+			{
+				return 1.0;
+			}
+
+			var ratio = dpi.WinAppSdkAssetType switch
+			{
+				WinAppSdkAssetType.PlatedIcon => WinAppSdkAppIconScale,
+				WinAppSdkAssetType.StoreLogo => WinAppSdkStoreLogoScale,
+				WinAppSdkAssetType.SmallTile => WinAppSdkSmallTileScale,
+				WinAppSdkAssetType.Tile => WinAppSdkTileScale,
+				_ => 1.0,
+			};
+
+			if (ratio == 1.0 || dpi.Size is not { } size)
+			{
+				return ratio;
+			}
+
+			// Like Visual Studio, whole-pixel margins (rounded to even, as its Math.Round does), so the art's edges stay sharp
+			var shortSide = (int)(Math.Min(size.Width, size.Height) * (float)dpi.Scale);
+			var margin = Math.Round((shortSide - shortSide * ratio) / 2);
+			return (shortSide - 2 * margin) / shortSide;
+		}
+
 		private static bool IsVectorFilename(string? filename)
 			=> Path.GetExtension(filename)?.Equals(".svg", StringComparison.OrdinalIgnoreCase) ?? false;
 
@@ -220,6 +263,11 @@ namespace Uno.Resizetizer
 					}
 
 					ApplyPlatformForegroundScale(image, info);
+
+					info.WinAppSdkAppIconScale = ParsePaddingScale(image, nameof(WinAppSdkAppIconScale), info.WinAppSdkAppIconScale);
+					info.WinAppSdkSmallTileScale = ParsePaddingScale(image, nameof(WinAppSdkSmallTileScale), info.WinAppSdkSmallTileScale);
+					info.WinAppSdkTileScale = ParsePaddingScale(image, nameof(WinAppSdkTileScale), info.WinAppSdkTileScale);
+					info.WinAppSdkStoreLogoScale = ParsePaddingScale(image, nameof(WinAppSdkStoreLogoScale), info.WinAppSdkStoreLogoScale);
 				}
 
 
@@ -232,10 +280,29 @@ namespace Uno.Resizetizer
 			return r;
 		}
 
+		static bool TryParseScale(ITaskItem image, string property, out double value) =>
+			double.TryParse(image.GetMetadata(property), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+		// A typo would silently fall back to the default, and 0, negative or non-finite values would blank or flip the art
+		static double ParsePaddingScale(ITaskItem image, string property, double defaultValue)
+		{
+			var text = image.GetMetadata(property);
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				return defaultValue;
+			}
+
+			if (!TryParseScale(image, property, out var value) || double.IsNaN(value) || double.IsInfinity(value) || value <= 0)
+			{
+				throw new InvalidDataException($"Unable to parse {property} value '{text}' for '{image.ItemSpec}': it must be a number greater than 0, such as 0.5.");
+			}
+
+			return value;
+		}
+
 		static void SetPlatformForegroundScale(ITaskItem image, string property, ResizeImageInfo info)
 		{
-			if (double.TryParse(image.GetMetadata(property), NumberStyles.Number,
-					CultureInfo.InvariantCulture, out var result))
+			if (TryParseScale(image, property, out var result))
 			{
 				info.ForegroundScale = result;
 			}

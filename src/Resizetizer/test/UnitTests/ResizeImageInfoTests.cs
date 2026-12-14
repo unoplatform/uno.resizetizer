@@ -1,3 +1,8 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using Microsoft.Build.Utilities;
 using Xunit;
 
 namespace Uno.Resizetizer.Tests
@@ -53,6 +58,85 @@ namespace Uno.Resizetizer.Tests
 				};
 
 				Assert.False(info.IsVector);
+			}
+		}
+
+		// https://github.com/unoplatform/uno.resizetizer/issues/420
+		public class WinAppSdkAssetScales
+		{
+			[Fact]
+			public void DefaultsMatchVisualStudio()
+			{
+				var info = ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+				}));
+
+				Assert.Equal(0.75, info.WinAppSdkAppIconScale);
+				Assert.Equal(0.5, info.WinAppSdkSmallTileScale);
+				Assert.Equal(0.33, info.WinAppSdkTileScale);
+				Assert.Equal(1.0, info.WinAppSdkStoreLogoScale);
+			}
+
+			[Fact]
+			public void MetadataIsParsedWithInvariantCulture()
+			{
+				var culture = Thread.CurrentThread.CurrentCulture;
+				Thread.CurrentThread.CurrentCulture = new CultureInfo("cs-CZ");
+				try
+				{
+					var info = ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+						["WinAppSdkAppIconScale"] = "0.6",
+						["WinAppSdkSmallTileScale"] = "0.4",
+						["WinAppSdkTileScale"] = "0.25",
+						["WinAppSdkStoreLogoScale"] = "0.9",
+					}));
+
+					Assert.Equal(0.6, info.WinAppSdkAppIconScale);
+					Assert.Equal(0.4, info.WinAppSdkSmallTileScale);
+					Assert.Equal(0.25, info.WinAppSdkTileScale);
+					Assert.Equal(0.9, info.WinAppSdkStoreLogoScale);
+				}
+				finally
+				{
+					Thread.CurrentThread.CurrentCulture = culture;
+				}
+			}
+
+			[Theory]
+			[InlineData("0,5")]
+			[InlineData("half")]
+			[InlineData("0")]
+			[InlineData("-0.5")]
+			[InlineData("NaN")]
+			[InlineData("Infinity")]
+			public void InvalidScaleIsAnError(string value)
+			{
+				var exception = Assert.Throws<InvalidDataException>(() => ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+					["WinAppSdkTileScale"] = value,
+				})));
+
+				Assert.Contains("WinAppSdkTileScale", exception.Message);
+				Assert.Contains(value, exception.Message);
+			}
+
+			[Theory]
+			[InlineData("5e-1", 0.5)]
+			[InlineData(" 0.5 ", 0.5)]
+			[InlineData("", 0.33)]
+			public void ScaleAcceptsAnyInvariantNumber(string value, double expected)
+			{
+				var info = ResizeImageInfo.Parse(new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+					["WinAppSdkTileScale"] = value,
+				}));
+
+				Assert.Equal(expected, info.WinAppSdkTileScale);
 			}
 		}
 	}
