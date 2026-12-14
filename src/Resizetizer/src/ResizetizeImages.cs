@@ -183,6 +183,14 @@ namespace Uno.Resizetizer
 			// Generate the actual bitmap app icons themselves
 			var appIconDpis = DpiPath.GetAppIconDpis(PlatformType, appIconName);
 
+			if (PlatformType == "uwp")
+			{
+				// Explains why tiles and the plated icon shrank after upgrading from a version without padding
+				LogMessage(string.Format(CultureInfo.InvariantCulture,
+					"Windows App SDK padding for '{0}': app icon {1}, small tile {2}, tiles {3}, store logo {4}, each multiplied by ForegroundScale {5}.",
+					appIconName, img.WinAppSdkAppIconScale, img.WinAppSdkSmallTileScale, img.WinAppSdkTileScale, img.WinAppSdkStoreLogoScale, img.ForegroundScale));
+			}
+
 			LogDebugMessage($"App Icon");
 
 			// Apple and Android have special additional files to generate for app icons
