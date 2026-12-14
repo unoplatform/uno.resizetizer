@@ -32,6 +32,44 @@ namespace Uno.Resizetizer.Tests
 				task.CopiedResources.Single(c => c.ItemSpec.Replace('\\', '/').EndsWith(path, StringComparison.Ordinal));
 		}
 
+		// An item that only has the new platform name takes effect end to end, on an image that would be padded
+		[Collection(TargetPlatformCollection.Name)]
+		public class ExecuteWithPlatformScaleAliases : ExecuteForApp
+		{
+			[Theory]
+			[InlineData("WinAppSdkForegroundScale")]
+			[InlineData("WindowsForegroundScale")]
+			public void WinAppSdkForegroundScaleIsApplied(string name)
+			{
+				// On top of the medium tile's padding (50 of 150 px)
+				AssertMediumTileRatio("uwp", name, 50.0 / 150 * 0.5);
+			}
+
+			// Skia desktop renders the Windows image set on Windows only
+			[WindowsTheory]
+			[InlineData("DesktopForegroundScale")]
+			[InlineData("SkiaForegroundScale")]
+			public void DesktopForegroundScaleIsApplied(string name)
+			{
+				// Desktop images aren't padded
+				AssertMediumTileRatio("wpf", name, 0.5);
+			}
+
+			void AssertMediumTileRatio(string platform, string name, double expected)
+			{
+				var task = GetNewTask(platform, new TaskItem("images/full_square.svg", new Dictionary<string, string>
+				{
+					["IsAppIcon"] = bool.TrueString,
+					[name] = "0.5",
+				}));
+
+				Assert.True(task.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var file = Directory.GetFiles(DestinationDirectory, "full_squareMediumTile.scale-100.png", SearchOption.AllDirectories).Single();
+				WinAppSdkAssetPaddingTests.AssertArtRatio(File.ReadAllBytes(file), expected);
+			}
+		}
+
 		[Collection(TargetPlatformCollection.Name)]
 		public class ExecuteForAndroid : ExecuteForApp
 		{
