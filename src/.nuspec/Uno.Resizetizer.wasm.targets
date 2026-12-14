@@ -16,7 +16,15 @@
 
 			<Output PropertyName="UserAppManifest"
 					TaskParameter="UserAppManifest"/>
+			<Output ItemName="_UnoSplashVectorImages"
+					TaskParameter="VectorImages"/>
 		</GenerateWasmSplashAssets_v0>
+
+		<!-- The SVGs the loader shows instead of the PNGs, deployed next to them -->
+		<ItemGroup>
+			<Content Include="@(_UnoSplashVectorImages)"/>
+			<FileWrites Include="@(_UnoSplashVectorImages)"/>
+		</ItemGroup>
 
 		<!-- Cache the $(UserAppManifest) value to be used on incremental builds-->
 		<WriteLinesToFile
