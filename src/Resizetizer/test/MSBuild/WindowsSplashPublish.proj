@@ -1,0 +1,67 @@
+<Project>
+
+	<!--
+	Asserts that a WinAppSDK head publishes its generated splash images. The MSIX packaging targets take
+	every ContentWithTargetPath item, but `dotnet publish` only copies the ones that carry
+	CopyToPublishDirectory. Without it a package made from the publish folder (winapp package, makeappx)
+	names a splash_screen.png it does not hold, and the Microsoft Store rejects it on upload.
+
+	The generic Skia head must stay as it was: it has no package manifest that names the image.
+
+	Run it with:  dotnet msbuild src/Resizetizer/test/MSBuild/WindowsSplashPublish.proj -t:Validate
+	-->
+
+	<Target Name="Validate">
+		<ItemGroup>
+			<Case Include="windows-winappsdk">
+				<Tfm>net9.0-windows10.0.19041</Tfm>
+				<WinUI>true</WinUI>
+				<Expected>PreserveNewest</Expected>
+			</Case>
+			<Case Include="desktop">
+				<Tfm>net9.0-desktop</Tfm>
+				<Expected></Expected>
+			</Case>
+		</ItemGroup>
+
+		<MSBuild Projects="$(MSBuildProjectFullPath)"
+				 Targets="_ValidateCase"
+				 Properties="CaseName=%(Case.Identity);TargetFramework=%(Case.Tfm);WindowsAppSDKWinUI=%(Case.WinUI);ExpectedCopyToPublishDirectory=%(Case.Expected)" />
+
+		<Message Importance="high" Text="WindowsSplashPublish: the WinAppSDK splash images are published." />
+	</Target>
+
+	<PropertyGroup Condition="'$(CaseName)' != ''">
+		<TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>
+		<OutputType>WinExe</OutputType>
+		<IntermediateOutputPath>$(MSBuildThisFileDirectory)obj\WindowsSplashPublish\$(CaseName)\</IntermediateOutputPath>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(CaseName)' != ''">
+		<UnoSplashScreen Include="$(MSBuildThisFileDirectory)..\UnitTests\images\appiconfg.svg" />
+	</ItemGroup>
+
+	<Import Project="$(MSBuildThisFileDirectory)..\..\..\.nuspec\Uno.Resizetizer.targets" Condition="'$(CaseName)' != ''" />
+
+	<!-- Copies the packaged native runtime, which only exists in the built package. -->
+	<Target Name="_ResizetizerInitialize" />
+
+	<!-- Stands in for the task that renders the images: only what happens to its output is under test. -->
+	<Target Name="GenerateUnoSplashWindowsSkia">
+		<WriteLinesToFile File="$(_UnoIntermediateSplashScreen)splash_screen.scale-100.png" Lines="stand-in" Overwrite="true" />
+	</Target>
+
+	<Target Name="_ValidateCase" DependsOnTargets="ProcessUnoSplashScreens">
+		<ItemGroup>
+			<_Splash Include="@(ContentWithTargetPath)" Condition="'%(ContentWithTargetPath.TargetPath)' == 'splash_screen.scale-100.png'" />
+		</ItemGroup>
+
+		<Error Condition="'@(_Splash)' == ''"
+			   Text="$(CaseName): the splash image is not a ContentWithTargetPath item." />
+		<Error Condition="'%(_Splash.CopyToPublishDirectory)' != '$(ExpectedCopyToPublishDirectory)'"
+			   Text="$(CaseName): CopyToPublishDirectory is '%(_Splash.CopyToPublishDirectory)', expected '$(ExpectedCopyToPublishDirectory)'." />
+
+		<RemoveDir Directories="$(IntermediateOutputPath)" />
+	</Target>
+
+</Project>
