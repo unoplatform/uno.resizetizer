@@ -71,6 +71,11 @@ internal static class SplashSvgWriter
 		var x = (canvas.Width - width) / 2;
 		var y = (canvas.Height - height) / 2;
 
+		// Design tools also declare the SVG namespace as svg:, which would then prefix the image's elements
+		image.Attributes()
+			.Where(a => a.IsNamespaceDeclaration && a.Name.Namespace != XNamespace.None && a.Value == Svg.NamespaceName)
+			.Remove();
+
 		if (image.Attribute("viewBox") is null)
 		{
 			image.SetAttributeValue("viewBox", $"0 0 {Format(originalSize.Width)} {Format(originalSize.Height)}");
