@@ -139,6 +139,23 @@ namespace Uno.Resizetizer.Tests
 		}
 
 		[Fact]
+		public void SvgPrefixDeclarationsAreNotUsed()
+		{
+			// Inkscape declares the SVG namespace twice, as the default one and as svg:
+			Directory.CreateDirectory(DestinationDirectory);
+			var source = Path.Combine(DestinationDirectory, "src", "inkscape.svg");
+			Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+			File.WriteAllText(source, """
+				<svg width="10" height="10" xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>
+				""");
+
+			var output = File.ReadAllText(Write(source));
+
+			Assert.DoesNotContain("svg:", output);
+			Assert.Contains("<rect", output);
+		}
+
+		[Fact]
 		public void ViewBoxIsAddedWhenMissing()
 		{
 			var root = Root(Write("images/appiconfg-red-512.svg"));
