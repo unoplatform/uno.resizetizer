@@ -11,6 +11,8 @@
 			<_UnoAndroidSplashOutput Include="$(_UnoIntermediateSplashScreen)values\uno_colors.xml"/>
 			<_UnoAndroidSplashOutput Include="$(_UnoIntermediateSplashScreen)drawable\uno_splash_image.xml"/>
 			<_UnoAndroidSplashOutput Include="$(_UnoIntermediateSplashScreen)drawable-v31\uno_splash_image.xml"/>
+			<_UnoAndroidSplashOutput Include="$(_UnoIntermediateSplashScreen)values-night\uno_colors.xml" Condition="'%(UnoSplashScreen.DarkBackgroundColor)' != ''"/>
+			<_UnoAndroidSplashOutput Include="$(_UnoIntermediateSplashScreen)drawable-night-v31\uno_splash_image.xml" Condition="'%(UnoSplashScreen.DarkFile)' != ''"/>
 			<_UnoMissingAndroidSplashOutput Include="@(_UnoAndroidSplashOutput)" Condition="!Exists('%(Identity)')"/>
 		</ItemGroup>
 
@@ -23,14 +25,15 @@
 	there even on the builds where this target itself is skipped.
 
 	Unosplash.inputs is an input because it records the item metadata (BackgroundColor, BaseSize, ...),
-	which @(UnoSplashScreen) alone does not capture.
+	which @(UnoSplashScreen) alone does not capture. The DarkFile is drawn into the night resources here,
+	so it is an input too.
 	-->
 	<Target
 			Name="GenerateUnoSplashAndroid"
 			BeforeTargets="ProcessUnoSplashScreens"
 			DependsOnTargets="_UnoVerifyAndroidSplashOutputs;GenerateUnoSplashScreens"
 			Condition=" '@(UnoSplashScreen)' != '' "
-			Inputs="$(MSBuildThisFileFullPath);$(_UnoResizetizerTaskAssemblyName);$(_UnoSplashInputsFile);@(UnoSplashScreen)"
+			Inputs="$(MSBuildThisFileFullPath);$(_UnoResizetizerTaskAssemblyName);$(_UnoSplashInputsFile);@(UnoSplashScreen);@(UnoSplashScreen->'%(DarkFile)')"
 			Outputs="$(_UnoSplashStampFile)">
 
 		<!-- Android -->
