@@ -263,12 +263,12 @@ Next, some adjustments are needed on `Android`, `Windows (WinUI)`, `WebAssembly`
 
 On WebAssembly, a background color that is missing, empty, `transparent` or fully transparent (alpha 0, such as `#00000000`) is treated as unset: no color is written to the generated `AppManifest.js` and the bootstrapper loader uses its WinUI-like theme defaults (`#F3F3F3` light, `#202020` dark).
 
-#### Dark theme splash screen (WebAssembly)
+#### Dark theme splash screen
 
 `UnoSplashScreen` also accepts optional properties for a theme-aware splash screen:
 
-* `DarkBackgroundColor`: the background color used when the browser prefers a dark theme. `BackgroundColor` is used for the light theme.
-* `DarkFile`: the image used as the logo when the browser prefers a dark theme. The `Include` file is the default (light) one. It is processed exactly like the main splash image (same `BaseSize`, `TintColor` and scale), and falls back to the main image when not set. It must have a different file name than the main image.
+* `DarkBackgroundColor`: the background color used in dark theme (the browser or the system prefers a dark theme). `BackgroundColor` is used for the light theme.
+* `DarkFile`: the image used as the logo in dark theme. The `Include` file is the default (light) one. It is processed exactly like the main splash image (same `BaseSize`, `TintColor` and scale), and falls back to the main image when not set. It must have a different file name than the main image.
 * `AccentColor`: the accent color of the loader progress bar on WebAssembly, in both themes unless `DarkAccentColor` is set. When not set, the loader follows the WinUI default accents (`#0067C0` in light theme, `#60CDFF` in dark theme).
 * `DarkAccentColor`: the accent color of the loader progress bar when the browser prefers a dark theme.
 
@@ -284,7 +284,14 @@ On WebAssembly, a background color that is missing, empty, `transparent` or full
 On WebAssembly this adds `darkThemeBackgroundColor`, `splashScreenImageDark` and, when `BackgroundColor` is set, `lightThemeBackgroundColor` to the generated `AppManifest.js`. `splashScreenColor` is still written (from `BackgroundColor`) for older bootstrappers. `AccentColor` and `DarkAccentColor` add `accentColor` and `darkThemeAccentColor`. A color that is missing, empty, `transparent` or fully transparent is treated as unset and its key is not written. Without these properties the generated manifest is unchanged.
 
 > [!NOTE]
-> Reacting to the dark theme requires a version of `Uno.Wasm.Bootstrap` with the theme-aware loader ([Uno.Wasm.Bootstrap#1097](https://github.com/unoplatform/Uno.Wasm.Bootstrap/pull/1097)). For the hand-off from the loader to the app, the Uno Toolkit `ExtendedSplashScreen` needs the matching support ([uno.toolkit.ui#1667](https://github.com/unoplatform/uno.toolkit.ui/pull/1667)). Other platforms ignore these properties for now.
+> Reacting to the dark theme requires a version of `Uno.Wasm.Bootstrap` with the theme-aware loader ([Uno.Wasm.Bootstrap#1097](https://github.com/unoplatform/Uno.Wasm.Bootstrap/pull/1097)). For the hand-off from the loader to the app, the Uno Toolkit `ExtendedSplashScreen` needs the matching support ([uno.toolkit.ui#1667](https://github.com/unoplatform/uno.toolkit.ui/pull/1667)).
+
+On Android and iOS, the splash screen follows the system light or dark theme, with no change to the app. The splash image is generated with its background color, so when either `DarkBackgroundColor` or `DarkFile` is set, a dark copy of the image is drawn from `DarkFile` (or the main image) on `DarkBackgroundColor` (or `BackgroundColor`):
+
+* **Android**: the dark resources are night-qualified, next to the light ones: `values-night/uno_colors.xml` (`uno_splash_color` from `DarkBackgroundColor`), the dark image under the same drawable name in `drawable-night-mdpi` to `drawable-night-xxxhdpi`, and, with `DarkFile`, a `drawable-night-v31/uno_splash_image.xml` sized for the dark image. Android picks them in dark mode (Android 10 and later), so `Styles.xml` keeps referencing `@color/uno_splash_color` and `@drawable/uno_splash_image`.
+* **iOS**: the launch storyboard references the `UnoSplashBackgroundColor` color and the `UnoSplashImage` image of the app's `Assets.xcassets` asset catalog, which carry a dark appearance variant. iOS 13 and later pick the variant matching the system appearance.
+
+Without `DarkBackgroundColor` and `DarkFile`, the Android resources and the iOS storyboard are unchanged. The Windows and desktop targets ignore these properties for now.
 
 #### Migrating from 6.x
 
@@ -310,8 +317,8 @@ The Uno Platform SDK exposes several properties that simplify the customization 
 * `UnoSplashScreenFile`: Specifies the image file for the splash screen.
 * `UnoSplashScreenBaseSize`: Sets the base size for the splash screen image.
 * `UnoSplashScreenBackgroundColor`: Determines the background color of the splash screen.
-* `UnoSplashScreenDarkBackgroundColor`: Determines the background color of the splash screen in dark theme (WebAssembly).
-* `UnoSplashScreenDarkFile`: Specifies the image file for the splash screen in dark theme (WebAssembly).
+* `UnoSplashScreenDarkBackgroundColor`: Determines the background color of the splash screen in dark theme (WebAssembly, Android and iOS).
+* `UnoSplashScreenDarkFile`: Specifies the image file for the splash screen in dark theme (WebAssembly, Android and iOS).
 * `UnoSplashScreenAccentColor`: Determines the accent color of the loader progress bar (WebAssembly).
 * `UnoSplashScreenDarkAccentColor`: Determines the accent color of the loader progress bar in dark theme (WebAssembly).
 
