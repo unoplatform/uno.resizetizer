@@ -64,6 +64,7 @@ Properties that can be used across all items
 | `DarkFile`     | Path of the image used as splash screen logo in dark theme (the `Include` file is the default one). Processed like the main image. Currently used on WebAssembly only. |
 | `AccentColor`  | Accent color of the loader progress bar on WebAssembly, in both themes unless `DarkAccentColor` is set. When not set, the loader uses the WinUI default accent (`#0067C0` light, `#60CDFF` dark). Ignored on other platforms. |
 | `DarkAccentColor` | Accent color of the loader progress bar in dark theme on WebAssembly. Ignored on other platforms. |
+| `WasmVectorImage` | When `false`, the WebAssembly loader shows the generated PNG instead of the SVG. Defaults to `true`; only applies when the splash image (or `DarkFile`) is an SVG. See the vector splash screen section in the usage guide. |
 
 > [!NOTE]
 > `DarkBackgroundColor`, `DarkFile`, `AccentColor` and `DarkAccentColor` are optional. When neither is set, the generated output is unchanged. `DarkFile` must have a different file name than the main splash image.

@@ -16,13 +16,13 @@ namespace Uno.Resizetizer.Tests
 
 		string OutputFile => Path.Combine(DestinationDirectory, "out", "UnoAppManifest.js");
 
-		string Run(Dictionary<string, string> metadata, string userManifest = UserManifest, string image = "images/dotnet_logo.svg")
+		GenerateWasmSplashAssets_v0 CreateRunTask(Dictionary<string, string> metadata, string userManifest = UserManifest, string image = "images/dotnet_logo.svg")
 		{
 			Directory.CreateDirectory(DestinationDirectory);
 			var manifestPath = Path.Combine(DestinationDirectory, "AppManifest.js");
 			File.WriteAllText(manifestPath, userManifest);
 
-			var task = new GenerateWasmSplashAssets_v0
+			return new GenerateWasmSplashAssets_v0
 			{
 				IntermediateOutputPath = DestinationDirectory,
 				OutputFile = OutputFile,
@@ -30,6 +30,11 @@ namespace Uno.Resizetizer.Tests
 				EmbeddedResources = new ITaskItem[] { new TaskItem(manifestPath) },
 				BuildEngine = this,
 			};
+		}
+
+		string Run(Dictionary<string, string> metadata, string userManifest = UserManifest, string image = "images/dotnet_logo.svg")
+		{
+			var task = CreateRunTask(metadata, userManifest, image);
 
 			Assert.True(task.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
 			return File.ReadAllText(OutputFile);
@@ -41,6 +46,102 @@ namespace Uno.Resizetizer.Tests
 			+ "}";
 
 		[Fact]
+		public void SvgSplashScreenIsAlsoWrittenAsVectorImage()
+		{
+			var result = Run(new() { ["BaseSize"] = "100,100" });
+
+			Assert.Contains("splashScreenImage: \"dotnet_logo.scale-200.png\"", result);
+			Assert.Contains("splashScreenVectorImage: \"dotnet_logo.svg\"", result);
+			AssertFileExists("dotnet_logo.svg");
+			AssertFileContains("dotnet_logo.svg", "width=\"200\"", "height=\"200\"");
+		}
+
+		[Fact]
+		public void VectorImagesAreTaskOutputsLinkedAtTheAppRoot()
+		{
+			var task = CreateRunTask(new() { ["DarkFile"] = "images/appiconfg.svg" });
+
+			Assert.True(task.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+			Assert.Equal(
+				new[] { "dotnet_logo.svg", "appiconfg.svg" },
+				task.VectorImages.Select(i => i.GetMetadata("Link")));
+			Assert.All(task.VectorImages, i => Assert.True(File.Exists(i.ItemSpec), i.ItemSpec));
+		}
+
+		[Fact]
+		public void PngSplashScreenHasNoVectorImage()
+		{
+			var result = Run(new() { ["BackgroundColor"] = "#FFFFFF" }, image: "images/camera.png");
+
+			Assert.Contains("splashScreenImage: \"camera.scale-200.png\"", result);
+			Assert.DoesNotContain("splashScreenVectorImage", result);
+		}
+
+		[Fact]
+		public void PngDarkFileHasNoDarkVectorImage()
+		{
+			var result = Run(new() { ["DarkFile"] = "images/camera.png" });
+
+			Assert.Contains("splashScreenVectorImage: \"dotnet_logo.svg\"", result);
+			Assert.DoesNotContain("splashScreenVectorImageDark", result);
+		}
+
+		[Theory]
+		[InlineData("false")]
+		[InlineData("False")]
+		public void WasmVectorImageFalseKeepsThePng(string value)
+		{
+			var result = Run(new() { ["WasmVectorImage"] = value, ["DarkFile"] = "images/appiconfg.svg" });
+
+			Assert.DoesNotContain("splashScreenVectorImage", result);
+			AssertFileNotExists("dotnet_logo.svg");
+		}
+
+		[Fact]
+		public void UserVectorImageIsKeptWhenNoneIsGenerated()
+		{
+			var result = Run(
+				new() { ["WasmVectorImage"] = "false" },
+				"var UnoAppManifest = {\n    splashScreenVectorImage: \"mine.svg\",\n}");
+
+			Assert.Contains("splashScreenVectorImage: \"mine.svg\"", result);
+		}
+
+		[Theory]
+		[InlineData("WasmScale")]
+		[InlineData("Scale")]
+		public void VectorImageUsesTheWasmSplashScale(string key)
+		{
+			Run(new() { ["BaseSize"] = "100,100", [key] = "0.5" });
+
+			AssertFileContains("dotnet_logo.svg", "scale(0.5)");
+		}
+
+		[Fact]
+		public void WasmScaleOverridesScale()
+		{
+			Run(new() { ["BaseSize"] = "100,100", ["Scale"] = "0.5", ["WasmScale"] = "0.25" });
+
+			AssertFileContains("dotnet_logo.svg", "scale(0.25)");
+		}
+
+		[Fact]
+		public void SvgWithExternalReferencesFallsBackToThePng()
+		{
+			Directory.CreateDirectory(DestinationDirectory);
+			var image = Path.Combine(DestinationDirectory, "src", "external.svg");
+			Directory.CreateDirectory(Path.GetDirectoryName(image)!);
+			File.WriteAllText(image, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><image href=\"logo.png\" width=\"10\" height=\"10\"/></svg>");
+
+			var result = Run(new(), image: image);
+
+			Assert.Contains("splashScreenImage: \"external.scale-200.png\"", result);
+			Assert.DoesNotContain("splashScreenVectorImage", result);
+			Assert.Contains(LogMessageEvents, e => e.Message.Contains("logo.png"));
+		}
+
+		[Fact]
 		public void ManifestIsUnchangedWithoutDarkMetadata()
 		{
 			var result = Run(new() { ["BackgroundColor"] = "#512BD4" });
@@ -49,7 +150,8 @@ namespace Uno.Resizetizer.Tests
 				Manifest(
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
 					"splashScreenColor: \"#512bd4\"",
-					"displayName: \"MyApp\""),
+					"displayName: \"MyApp\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -64,7 +166,8 @@ namespace Uno.Resizetizer.Tests
 					"splashScreenColor: \"#ffffff\"",
 					"displayName: \"MyApp\"",
 					"lightThemeBackgroundColor: \"#ffffff\"",
-					"darkThemeBackgroundColor: \"#101010\""),
+					"darkThemeBackgroundColor: \"#101010\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -97,7 +200,9 @@ namespace Uno.Resizetizer.Tests
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
 					"splashScreenColor: \"#ffffff\"",
 					"displayName: \"MyApp\"",
-					"splashScreenImageDark: \"appiconfg.scale-200.png\""),
+					"splashScreenImageDark: \"appiconfg.scale-200.png\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\"",
+					"splashScreenVectorImageDark: \"appiconfg.svg\""),
 				result);
 		}
 
@@ -118,7 +223,9 @@ namespace Uno.Resizetizer.Tests
 					"displayName: \"MyApp\"",
 					"lightThemeBackgroundColor: \"#ffffff\"",
 					"darkThemeBackgroundColor: \"#101010\"",
-					"splashScreenImageDark: \"appiconfg.scale-200.png\""),
+					"splashScreenImageDark: \"appiconfg.scale-200.png\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\"",
+					"splashScreenVectorImageDark: \"appiconfg.svg\""),
 				result);
 		}
 
@@ -171,7 +278,8 @@ namespace Uno.Resizetizer.Tests
 			Assert.Equal(
 				Manifest(
 					"displayName: \"MyApp\"",
-					"splashScreenImage: \"dotnet_logo.scale-200.png\""),
+					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -194,7 +302,8 @@ namespace Uno.Resizetizer.Tests
 				Manifest(
 					"displayName: \"MyApp\"",
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
-					"darkThemeBackgroundColor: \"#101010\""),
+					"darkThemeBackgroundColor: \"#101010\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -222,7 +331,8 @@ namespace Uno.Resizetizer.Tests
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
 					"splashScreenColor: \"#512bd4\"",
 					"displayName: \"MyApp\"",
-					"accentColor: \"#ff4500\""),
+					"accentColor: \"#ff4500\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -236,7 +346,8 @@ namespace Uno.Resizetizer.Tests
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
 					"splashScreenColor: \"#512bd4\"",
 					"displayName: \"MyApp\"",
-					"darkThemeAccentColor: \"#ffb347\""),
+					"darkThemeAccentColor: \"#ffb347\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 
@@ -261,7 +372,9 @@ namespace Uno.Resizetizer.Tests
 					"darkThemeBackgroundColor: \"#101010\"",
 					"accentColor: \"#ff4500\"",
 					"darkThemeAccentColor: \"#ffb347\"",
-					"splashScreenImageDark: \"appiconfg.scale-200.png\""),
+					"splashScreenImageDark: \"appiconfg.scale-200.png\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\"",
+					"splashScreenVectorImageDark: \"appiconfg.svg\""),
 				result);
 		}
 
@@ -295,7 +408,8 @@ namespace Uno.Resizetizer.Tests
 				Manifest(
 					"splashScreenImage: \"dotnet_logo.scale-200.png\"",
 					"splashScreenColor: \"#512bd4\"",
-					"displayName: \"MyApp\""),
+					"displayName: \"MyApp\"",
+					"splashScreenVectorImage: \"dotnet_logo.svg\""),
 				result);
 		}
 

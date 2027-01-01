@@ -286,6 +286,20 @@ On WebAssembly this adds `darkThemeBackgroundColor`, `splashScreenImageDark` and
 > [!NOTE]
 > Reacting to the dark theme requires a version of `Uno.Wasm.Bootstrap` with the theme-aware loader ([Uno.Wasm.Bootstrap#1097](https://github.com/unoplatform/Uno.Wasm.Bootstrap/pull/1097)). For the hand-off from the loader to the app, the Uno Toolkit `ExtendedSplashScreen` needs the matching support ([uno.toolkit.ui#1667](https://github.com/unoplatform/uno.toolkit.ui/pull/1667)). Other platforms ignore these properties for now.
 
+#### Vector splash screen (WebAssembly)
+
+When the splash image is an SVG, the WebAssembly loader shows the SVG itself rather than the generated PNG, so the logo stays sharp at any display scale. Uno.Resizetizer writes a copy of the SVG sized like the `scale-200` PNG, with `BaseSize`, the scale and `TintColor` applied, and adds it to the generated `AppManifest.js` as `splashScreenVectorImage`. A `DarkFile` SVG becomes `splashScreenVectorImageDark`. Unlike the PNG, the SVG has a transparent background: the loader's background shows through in both themes.
+
+`splashScreenImage` is still the PNG, as the Uno Toolkit `ExtendedSplashScreen` reads it, and so do bootstrappers without SVG support ([Uno.Wasm.Bootstrap#1149](https://github.com/unoplatform/Uno.Wasm.Bootstrap/issues/1149)).
+
+A browser doesn't load anything an SVG shown as an image refers to, so an SVG that refers to other files (an `<image>`, a stylesheet, a font) keeps the PNG, and the build says why. To keep the PNG for any SVG, set `WasmVectorImage` to `false`:
+
+```xml
+<UnoSplashScreen Include="Assets\SplashScreen\splash_screen.svg"
+                 BackgroundColor="#512BD4"
+                 WasmVectorImage="false" />
+```
+
 #### Migrating from 6.x
 
 Starting with Uno Platform 7.0 (a breaking change), the splash screen background color is `BackgroundColor` only:
