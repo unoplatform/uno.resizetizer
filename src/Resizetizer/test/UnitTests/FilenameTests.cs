@@ -15,6 +15,17 @@ namespace Uno.Resizetizer.Tests
 		}
 	}
 
+	public sealed class WindowsFact : FactAttribute
+	{
+		public WindowsFact()
+		{
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+			{
+				Skip = $"Ignored unless on Windows";
+			}
+		}
+	}
+
 	public sealed class UnixTheory : TheoryAttribute
 	{
 		public UnixTheory()

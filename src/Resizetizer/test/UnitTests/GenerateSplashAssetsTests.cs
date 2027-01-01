@@ -120,6 +120,27 @@ namespace Uno.Resizetizer.Tests
 			AssertArtHeight("appiconfg.scale-100.png", 300 * StarHeightRatio * 0.6);
 		}
 
+		[Theory]
+		[InlineData("WinAppSdkScale", null)]
+		[InlineData("WinAppSdkScale", "WindowsScale")]
+		public void WinAppSdkScaleIsUsed(string name, string legacy)
+		{
+			var metadata = new Dictionary<string, string>
+			{
+				["BackgroundColor"] = "#0000FF",
+				["DesktopScale"] = "0.3",
+				[name] = "0.6",
+			};
+			if (legacy is not null)
+			{
+				metadata[legacy] = "0.3";
+			}
+
+			Assert.True(GetNewTask(new TaskItem("images/appiconfg.svg", metadata)).Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+			AssertArtHeight("appiconfg.scale-100.png", 300 * StarHeightRatio * 0.6);
+		}
+
 		[Fact]
 		public void BackgroundColorFillsTheCanvasWhenScaled()
 		{

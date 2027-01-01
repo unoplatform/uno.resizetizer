@@ -269,7 +269,7 @@ namespace Uno.Resizetizer.Tests
 			return (minX, minY, maxX, maxY);
 		}
 
-		static void AssertArtRatio(byte[] png, double expected)
+		internal static void AssertArtRatio(byte[] png, double expected)
 		{
 			using var bitmap = SKBitmap.Decode(png);
 			var (minX, minY, maxX, maxY) = ArtBounds(bitmap);
