@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using CodeGenHelpers;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
@@ -44,7 +45,7 @@ internal sealed class WindowTitleGenerator : IIncrementalGenerator
 
                 return string.IsNullOrEmpty(rootNamespace) || string.IsNullOrEmpty(windowTitle) ? 
                     null :
-                    new ExtensionPropertiesContext(rootNamespace, windowTitle);
+                    new ExtensionPropertiesContext(ToValidNamespace(rootNamespace), windowTitle);
             });
         
         var iconNameProvider = additionalTextsProvider
@@ -166,6 +167,23 @@ internal sealed class WindowTitleGenerator : IIncrementalGenerator
             });
         
         return builder;
+    }
+
+    // RootNamespace defaults to the project name, which may not be a valid C# namespace (e.g. "my-app").
+    // Map it the way `dotnet new` names the app's own namespace ("my_app").
+    private static string ToValidNamespace(string rootNamespace) =>
+        string.Join(".", rootNamespace.Split('.').Select(ToValidIdentifier));
+
+    private static string ToValidIdentifier(string name)
+    {
+        var identifier = new string(name.Select(c => SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_').ToArray());
+
+        // "_" rather than "@" for keywords: the namespace is also used in the generated file name.
+        return identifier.Length == 0 ||
+            !SyntaxFacts.IsIdentifierStartCharacter(identifier[0]) ||
+            SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None
+                ? "_" + identifier
+                : identifier;
     }
 
     private static string GetPropertyValue(AnalyzerConfigOptions options, string key) =>
