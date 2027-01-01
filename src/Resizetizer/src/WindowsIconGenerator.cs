@@ -8,17 +8,20 @@ namespace Uno.Resizetizer
 	/// </summary>
 	internal class WindowsIconGenerator
 	{
-		public WindowsIconGenerator(ResizeImageInfo info, string intermediateOutputPath, ILogger logger)
+		readonly System.Func<string, bool> _isUpToDate;
+
+		public WindowsIconGenerator(ResizeImageInfo info, string intermediateOutputPath, ILogger logger, System.Func<string, bool> isUpToDate = null)
 		{
 			Info = info;
 			Logger = logger;
 			IntermediateOutputPath = intermediateOutputPath;
+			_isUpToDate = isUpToDate;
 		}
 
 		public ResizeImageInfo Info { get; private set; }
 		public string IntermediateOutputPath { get; private set; }
 		public ILogger Logger { get; private set; }
 
-		public ResizedImageInfo Generate() => Utils.GenerateIcoFile(IntermediateOutputPath, Logger, Info);
+		public ResizedImageInfo Generate() => Utils.GenerateIcoFile(IntermediateOutputPath, Logger, Info, isUpToDate: _isUpToDate);
 	}
 }

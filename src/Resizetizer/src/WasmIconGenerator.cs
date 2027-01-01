@@ -9,21 +9,23 @@ internal sealed class WasmIconGenerator
 {
 	readonly string pwaManifestPath;
 	readonly DpiPath[] dpiPaths;
+	readonly System.Func<string, bool> _isUpToDate;
 
 	public ResizeImageInfo Info { get; private set; }
 	public string IntermediateOutputPath { get; private set; }
 	public ILogger Logger { get; private set; }
 
-	public WasmIconGenerator(ResizeImageInfo info, string intermediateOutputPath, ILogger logger, string pWAManifestPath, DpiPath[] dpiPaths)
+	public WasmIconGenerator(ResizeImageInfo info, string intermediateOutputPath, ILogger logger, string pWAManifestPath, DpiPath[] dpiPaths, System.Func<string, bool> isUpToDate = null)
 	{
 		Info = info;
 		IntermediateOutputPath = intermediateOutputPath;
 		Logger = logger;
 		this.pwaManifestPath = pWAManifestPath;
 		this.dpiPaths = dpiPaths;
+		_isUpToDate = isUpToDate;
 	}
 
-	public ResizedImageInfo Generate() => Utils.GenerateIcoFile(IntermediateOutputPath, Logger, Info, "favicon");
+	public ResizedImageInfo Generate() => Utils.GenerateIcoFile(IntermediateOutputPath, Logger, Info, "favicon", _isUpToDate);
 
 	public string ProcessThePwaManifest()
 	{

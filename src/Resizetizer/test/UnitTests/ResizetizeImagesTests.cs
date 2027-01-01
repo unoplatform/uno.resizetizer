@@ -1445,6 +1445,7 @@ namespace Uno.Resizetizer.Tests
 			[InlineData("wpf")]
 			public void GenerationSkippedOnIncrementalBuild(string platform)
 			{
+				var inputsFile = WriteInputsFile();
 				var items = new[]
 				{
 					new TaskItem("images/dotnet_logo.svg", new Dictionary<string, string>
@@ -1456,17 +1457,340 @@ namespace Uno.Resizetizer.Tests
 					}),
 				};
 
-				var task = GetNewTask(platform, items);
+				var task = GetAppIconTask(platform, inputsFile, items);
 				var success = task.Execute();
 				Assert.True(success, LogErrorEvents.FirstOrDefault()?.Message);
 
 				LogErrorEvents.Clear();
 				LogMessageEvents.Clear();
-				task = GetNewTask(platform, items);
+				task = GetAppIconTask(platform, inputsFile, items);
 				success = task.Execute();
 				Assert.True(success, LogErrorEvents.FirstOrDefault()?.Message);
 
 				Assert.True(LogMessageEvents.Any(x => x.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase)), $"Image generation should have been skipped.");
+				if (platform is "uwp" or "wasm" or "wpf")
+				{
+					var expectedIco = GetAppIconIcoPath(platform);
+					Assert.Contains(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(expectedIco, StringComparison.OrdinalIgnoreCase));
+				}
+			}
+
+			string[] WriteInputsFile()
+			{
+				Directory.CreateDirectory(DestinationDirectory);
+
+				var inputsFile = Path.Combine(DestinationDirectory, "unoimage.inputs");
+				var splashInputsFile = Path.Combine(DestinationDirectory, "unosplash.inputs");
+				File.WriteAllText(inputsFile, string.Empty);
+				File.WriteAllText(splashInputsFile, string.Empty);
+				File.SetLastWriteTimeUtc(splashInputsFile, DateTime.UtcNow.AddHours(-1));
+				return new[] { inputsFile, splashInputsFile };
+			}
+
+			string GetAppIconIcoPath(string platform) =>
+				platform == "wasm"
+					? Path.Combine(DestinationDirectory, "AppIcons", "favicon.ico")
+					: Path.Combine(DestinationDirectory, "r", "appicon.ico");
+
+			ResizetizeImages_v0 GetAppIconTask(string platform, string[] inputsFile, params ITaskItem[] items)
+			{
+				var task = GetNewTask(platform, items);
+				task.IntermediateOutputPath = Path.Combine(DestinationDirectory, "r");
+				task.IntermediateOutputIconPath = Path.Combine(DestinationDirectory, "AppIcons");
+				task.InputsFile = inputsFile;
+				return task;
+			}
+
+			[Theory]
+			[InlineData("uwp")]
+			[InlineData("wasm")]
+			public void SingleImageAppIconIcoRegeneratedWhenSourceChanges(string platform)
+			{
+				var firstSource = Path.Combine(DestinationDirectory, "first.svg");
+				var secondSource = Path.Combine(DestinationDirectory, "second.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/appiconfg.svg", firstSource);
+				File.Copy("images/camera.png", secondSource);
+
+				ITaskItem[] ItemsFor(string path) => new[]
+				{
+					new TaskItem(path, new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+						["Link"] = "appicon",
+					}),
+				};
+
+				var first = GetAppIconTask(platform, inputsFile, ItemsFor(firstSource));
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				Assert.True(File.Exists(icoPath), $"Expected generated ico: {icoPath}");
+				var otherIcoPath = GetAppIconIcoPath(platform == "wasm" ? "uwp" : "wasm");
+				Assert.False(File.Exists(otherIcoPath), $"Did not expect wrong-platform ico: {otherIcoPath}");
+				var firstBytes = File.ReadAllBytes(icoPath);
+
+				var past = DateTime.UtcNow.AddMinutes(-10);
+				File.SetLastWriteTimeUtc(secondSource, past);
+				File.SetLastWriteTimeUtc(icoPath, past.AddMinutes(5));
+				File.SetLastWriteTimeUtc(inputsFile[0], DateTime.UtcNow.AddMinutes(1));
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, ItemsFor(secondSource));
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var secondBytes = File.ReadAllBytes(icoPath);
+				Assert.False(firstBytes.SequenceEqual(secondBytes), "Expected .ico bytes to reflect the new icon source.");
+				Assert.DoesNotContain(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+			}
+
+			[Theory]
+			[InlineData("uwp")]
+			[InlineData("wasm")]
+			public void SingleImageAppIconIcoRegeneratedWhenSourceTouched(string platform)
+			{
+				var source = Path.Combine(DestinationDirectory, "appicon.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/camera_color.png", source);
+
+				ITaskItem[] Items() => new[]
+				{
+					new TaskItem(source, new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+					}),
+				};
+
+				var first = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				var firstBytes = File.ReadAllBytes(icoPath);
+				var past = DateTime.UtcNow.AddMinutes(-5);
+				File.SetLastWriteTimeUtc(inputsFile[0], past);
+				File.SetLastWriteTimeUtc(icoPath, past.AddMinutes(1));
+
+				File.Copy("images/camera.png", source, overwrite: true);
+				File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(1));
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var secondBytes = File.ReadAllBytes(icoPath);
+				Assert.False(firstBytes.SequenceEqual(secondBytes), "Expected .ico bytes to regenerate after foreground image update.");
+				Assert.DoesNotContain(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+			}
+
+			[Theory]
+			[InlineData("uwp")]
+			[InlineData("wasm")]
+			public void SingleImageAppIconIcoRegeneratedWhenSourceTimestampUpdates(string platform)
+			{
+				var source = Path.Combine(DestinationDirectory, "appicon.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/camera_color.png", source);
+
+				ITaskItem[] Items() => new[]
+				{
+					new TaskItem(source, new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+					}),
+				};
+
+				var first = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				var past = DateTime.UtcNow.AddMinutes(-5);
+				File.SetLastWriteTimeUtc(inputsFile[0], past);
+				File.SetLastWriteTimeUtc(icoPath, past.AddMinutes(1));
+				var baselineIcoTime = File.GetLastWriteTimeUtc(icoPath);
+
+				// Timestamp-only touch without replacing source bytes while snapshot stays older.
+				File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(1));
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				Assert.True(File.GetLastWriteTimeUtc(icoPath) > baselineIcoTime, "Expected .ico timestamp to update after timestamp-only source touch.");
+				Assert.DoesNotContain(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+			}
+
+			[Theory]
+			[InlineData("uwp", "background")]
+			[InlineData("uwp", "foreground")]
+			[InlineData("uwp", "inputs")]
+			[InlineData("wasm", "background")]
+			[InlineData("wasm", "foreground")]
+			[InlineData("wasm", "inputs")]
+			public void DualLayerAppIconIcoRegeneratedWhenInputChanges(string platform, string changed)
+			{
+				var background = Path.Combine(DestinationDirectory, "appicon.png");
+				var foreground = Path.Combine(DestinationDirectory, "fg.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/loginbg.png", background);
+				File.Copy("images/camera_color.png", foreground);
+
+				ITaskItem[] Items(string foregroundScale) => new[]
+				{
+					new TaskItem(background, new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+						["ForegroundFile"] = foreground,
+						["ForegroundScale"] = foregroundScale,
+					}),
+				};
+
+				var first = GetAppIconTask(platform, inputsFile, Items("1.0"));
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				var firstBytes = File.ReadAllBytes(icoPath);
+				var past = DateTime.UtcNow.AddMinutes(-10);
+				File.SetLastWriteTimeUtc(background, past);
+				File.SetLastWriteTimeUtc(foreground, past);
+				File.SetLastWriteTimeUtc(inputsFile[0], past);
+				File.SetLastWriteTimeUtc(icoPath, past.AddMinutes(5));
+				var baselineIcoTime = File.GetLastWriteTimeUtc(icoPath);
+
+				var secondForegroundScale = "1.0";
+				if (changed == "background")
+				{
+					File.Copy("images/camera.png", background, overwrite: true);
+					File.SetLastWriteTimeUtc(background, DateTime.UtcNow.AddMinutes(1));
+				}
+				else if (changed == "foreground")
+				{
+					File.Copy("images/camera.png", foreground, overwrite: true);
+					File.SetLastWriteTimeUtc(foreground, DateTime.UtcNow.AddMinutes(1));
+				}
+				else
+				{
+					secondForegroundScale = "0.5";
+					File.SetLastWriteTimeUtc(inputsFile[0], DateTime.UtcNow.AddMinutes(1));
+				}
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, Items(secondForegroundScale));
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				Assert.True(File.GetLastWriteTimeUtc(icoPath) > baselineIcoTime, "Expected .ico timestamp to update after regeneration.");
+				Assert.False(firstBytes.SequenceEqual(File.ReadAllBytes(icoPath)), "Expected .ico bytes to change after input update.");
+				Assert.DoesNotContain(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+			}
+
+			[Theory]
+			[InlineData("uwp", false)]
+			[InlineData("uwp", true)]
+			[InlineData("wasm", false)]
+			[InlineData("wasm", true)]
+			public void UpToDateAppIconIcoSkippedWhenInputsUnchanged(string platform, bool dualLayer)
+			{
+				var source = Path.Combine(DestinationDirectory, "appicon.png");
+				var foreground = Path.Combine(DestinationDirectory, "fg.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/camera.png", source);
+				if (dualLayer)
+				{
+					File.Copy("images/camera_color.png", foreground);
+				}
+
+				ITaskItem[] Items()
+				{
+					var metadata = new Dictionary<string, string> { ["IsAppIcon"] = bool.TrueString };
+					if (dualLayer)
+					{
+						metadata["ForegroundFile"] = foreground;
+					}
+					return new[] { new TaskItem(source, metadata) };
+				}
+
+				var past = DateTime.UtcNow.AddMinutes(-5);
+				File.SetLastWriteTimeUtc(source, past);
+				if (dualLayer)
+				{
+					File.SetLastWriteTimeUtc(foreground, past);
+				}
+				File.SetLastWriteTimeUtc(inputsFile[0], past);
+
+				var first = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				var written = File.GetLastWriteTimeUtc(icoPath);
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				Assert.Equal(written, File.GetLastWriteTimeUtc(icoPath));
+				Assert.Contains(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+
+				// Equal timestamps must remain up to date (guards > vs >= regressions).
+				File.SetLastWriteTimeUtc(icoPath, DateTime.UtcNow.AddMinutes(-2));
+				var tieTimestamp = File.GetLastWriteTimeUtc(icoPath);
+				File.SetLastWriteTimeUtc(source, tieTimestamp);
+				if (dualLayer)
+				{
+					File.SetLastWriteTimeUtc(foreground, tieTimestamp);
+				}
+				File.SetLastWriteTimeUtc(inputsFile[0], tieTimestamp);
+				Assert.Equal(tieTimestamp, File.GetLastWriteTimeUtc(source));
+				if (dualLayer)
+				{
+					Assert.Equal(tieTimestamp, File.GetLastWriteTimeUtc(foreground));
+				}
+				Assert.Equal(tieTimestamp, File.GetLastWriteTimeUtc(inputsFile[0]));
+
+				LogMessageEvents.Clear();
+				var tied = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(tied.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				Assert.Equal(tieTimestamp, File.GetLastWriteTimeUtc(icoPath));
+				Assert.Contains(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
+			}
+
+			[Theory]
+			[InlineData("uwp")]
+			[InlineData("wasm")]
+			public void SingleImageAppIconIcoRegeneratedWhenInputsSnapshotMissing(string platform)
+			{
+				var source = Path.Combine(DestinationDirectory, "appicon.png");
+				var inputsFile = WriteInputsFile();
+				File.Copy("images/camera_color.png", source);
+
+				ITaskItem[] Items() => new[]
+				{
+					new TaskItem(source, new Dictionary<string, string>
+					{
+						["IsAppIcon"] = bool.TrueString,
+						["Link"] = "appicon",
+					}),
+				};
+
+				var first = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(first.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				var icoPath = GetAppIconIcoPath(platform);
+				Assert.True(File.Exists(icoPath), $"Expected generated ico: {icoPath}");
+
+				var past = DateTime.UtcNow.AddMinutes(-10);
+				File.SetLastWriteTimeUtc(source, past);
+				var olderIco = past.AddMinutes(5);
+				File.SetLastWriteTimeUtc(icoPath, olderIco);
+				var baseline = File.GetLastWriteTimeUtc(icoPath);
+				File.Delete(inputsFile[0]);
+				Assert.False(File.Exists(inputsFile[0]));
+				LogMessageEvents.Clear();
+
+				var second = GetAppIconTask(platform, inputsFile, Items());
+				Assert.True(second.Execute(), LogErrorEvents.FirstOrDefault()?.Message);
+
+				Assert.True(File.GetLastWriteTimeUtc(icoPath) > baseline);
+				Assert.DoesNotContain(LogMessageEvents, m => m.Message.Contains("Skipping ", StringComparison.OrdinalIgnoreCase) && m.Message.Contains(icoPath, StringComparison.OrdinalIgnoreCase));
 			}
 		}
 
