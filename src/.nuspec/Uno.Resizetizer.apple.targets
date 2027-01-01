@@ -10,14 +10,18 @@
 		<GenerateSplashStoryboard_v0
 				OutputFile="$(_UnoIntermediateStoryboard)"
 				UnoSplashScreen="@(UnoSplashScreen)"
-				TargetPlatform="$(TargetPlatformIdentifier)"
-		/>
+				TargetPlatform="$(TargetPlatformIdentifier)">
+			<Output TaskParameter="SplashAssets" ItemName="_UnoSplashAssets"/>
+		</GenerateSplashStoryboard_v0>
 		<PropertyGroup>
 			<_UnoIntermediateSplashScreenFile>$(_UnoIntermediateStoryboard)</_UnoIntermediateSplashScreenFile>
 		</PropertyGroup>
 		<ItemGroup>
 			<InterfaceDefinition Include="$(_UnoIntermediateStoryboard)" Link="$([System.IO.Path]::GetFileName($(_UnoIntermediateStoryboard)))"/>
 			<FileWrites Include="$(_UnoIntermediateStoryboard)"/>
+			<!-- The named color and image of a theme-aware splash screen, linked into the app's Assets.xcassets -->
+			<ImageAsset Include="@(_UnoSplashAssets)"/>
+			<FileWrites Include="@(_UnoSplashAssets)"/>
 		</ItemGroup>
 
 		<!-- Create a partial info.plist for iOS -->
@@ -42,6 +46,9 @@
 
 		<ItemGroup Condition="'$(BuildSessionId)' != '' And '$(IsMacEnabled)'=='true'">
 			<_UnoAssetsToCopyToBuildServer Include="@(_UnoSplashPListFiles)">
+				<TargetPath>%(Identity)</TargetPath>
+			</_UnoAssetsToCopyToBuildServer>
+			<_UnoAssetsToCopyToBuildServer Include="@(_UnoSplashAssets)">
 				<TargetPath>%(Identity)</TargetPath>
 			</_UnoAssetsToCopyToBuildServer>
 		</ItemGroup>

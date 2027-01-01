@@ -4,6 +4,7 @@ using SkiaSharp;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -31,11 +32,63 @@ namespace Uno.Resizetizer
 
 			var tools = SkiaSharpTools.Create(info.IsVector, info.Filename, info.BaseSize, info.Color, info.TintColor, this);
 
-			WriteXmlIfChanged("values", "uno_colors.xml", writer => WriteColors(writer, info));
+			WriteXmlIfChanged("values", "uno_colors.xml", writer => WriteColors(writer, info.Color));
 			WriteXmlIfChanged("drawable", "uno_splash_image.xml", writer => WriteDrawable(writer, info));
 			WriteXmlIfChanged("drawable-v31", "uno_splash_image.xml", writer => WriteDrawable_v31(writer, info, tools));
 
+			WriteNightResources(splash, info);
+
 			return !Log.HasLoggedErrors;
+		}
+
+		static readonly (string Density, decimal Scale)[] Densities =
+		{
+			("mdpi", 1.0m),
+			("hdpi", 1.5m),
+			("xhdpi", 2.0m),
+			("xxhdpi", 3.0m),
+			("xxxhdpi", 4.0m),
+		};
+
+		// Android picks the -night resources in dark mode. The splash bitmap has the background color baked in,
+		// so it is drawn again for the night density folders, under the same name as the light one.
+		void WriteNightResources(ITaskItem splash, ResizeImageInfo info)
+		{
+			var dark = SplashScreenImage.Dark(splash, info, "AndroidScale", this);
+
+			WriteOrDelete(
+				"values-night", "uno_colors.xml", info.DarkBackgroundColor is not null, writer => WriteColors(writer, info.DarkBackgroundColor));
+
+			// Only the v31 layer list has the image size in it, the night qualifier wins over the version one
+			WriteOrDelete(
+				"drawable-night-v31", "uno_splash_image.xml", info.DarkFile is not null, writer => WriteDrawable_v31(writer, info, dark!.Tools));
+
+			var imageName = Utils.ToAndroidDrawableName(info.OutputName) + ".png";
+			var scales = dark?.GetScales(Densities.Select(d => d.Scale)).ToArray() ?? Array.Empty<decimal>();
+			foreach (var (density, scale) in Densities)
+			{
+				var directory = Path.Combine(IntermediateOutputPath, "drawable-night-" + density);
+				var image = Path.Combine(directory, imageName);
+
+				if (scales.Contains(scale))
+				{
+					dark!.Write(scale, image);
+				}
+
+				SplashScreenImage.DeleteStaleFiles(directory, scales.Contains(scale) ? new[] { image } : Array.Empty<string>(), Log);
+			}
+		}
+
+		void WriteOrDelete(string resourceDirectory, string fileName, bool write, Action<XmlWriter> writeXml)
+		{
+			var file = Path.Combine(IntermediateOutputPath, resourceDirectory, fileName);
+
+			if (write)
+			{
+				WriteXmlIfChanged(resourceDirectory, fileName, writeXml);
+			}
+
+			SplashScreenImage.DeleteStaleFiles(Path.GetDirectoryName(file), write ? new[] { file } : Array.Empty<string>(), Log);
 		}
 
 		static readonly XmlWriterSettings Settings = new XmlWriterSettings { Indent = true };
@@ -84,14 +137,14 @@ namespace Uno.Resizetizer
 			}
 		}
 
-		static void WriteColors(XmlWriter writer, ResizeImageInfo splash)
+		static void WriteColors(XmlWriter writer, SKColor? color)
 		{
 			writer.WriteComment(Comment);
 			writer.WriteStartElement("resources");
 
 			writer.WriteStartElement("color");
 			writer.WriteAttributeString("name", "uno_splash_color");
-			writer.WriteString(splash.Color?.ToString() ?? "#00000000");
+			writer.WriteString(color?.ToString() ?? "#00000000");
 			writer.WriteEndElement();
 
 			writer.WriteEndDocument();
